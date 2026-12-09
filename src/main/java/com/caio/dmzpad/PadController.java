@@ -14,7 +14,29 @@ import java.util.EnumSet;
 
 /** Coordena tudo: leitura do controle, ações dentro do jogo, modo de telas, câmera e movimento analógico. */
 final class PadController {
+    static PadController INSTANCE;
+    /** true enquanto o menu de config está capturando um botão: desliga o modo cursor. */
+    static volatile boolean capturing;
+
     private final Minecraft mc = Minecraft.getInstance();
+
+    PadController() {
+        INSTANCE = this;
+    }
+
+    PadConfig config() { return cfg; }
+    PadInput pad() { return input; }
+    KeyInjector keys() { return injector; }
+
+    /** Aplica e grava as mudanças feitas no menu. */
+    void applyConfig() {
+        if (!ready) return;
+        cfg.save();
+        game.releaseAll(sink);
+        game.load(cfg.bindings);
+        if (cfg.autoBindUnboundKeys) injector.autoBindUnbound(mc, game.actions());
+    }
+
     private final PadInput input = new PadInput();
     private final BindingEngine game = new BindingEngine();
     private final GuiPad gui = new GuiPad();
@@ -159,6 +181,10 @@ final class PadController {
             EnumSet<PadButton> p = EnumSet.copyOf(input.pressed);
             p.removeAll(guiMask);
             guiMask.retainAll(input.pressed);
+            if (capturing) {
+                gui.reset();
+                return;
+            }
             gui.frame(mc, screen, input, p, cfg, dt, System.currentTimeMillis());
             return;
         }

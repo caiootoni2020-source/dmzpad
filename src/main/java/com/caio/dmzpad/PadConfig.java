@@ -26,7 +26,9 @@ import java.util.Map;
 public final class PadConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
-    public int configVersion = 1;
+    public static final int CURRENT_VERSION = 2;
+    public int configVersion = CURRENT_VERSION;
+    public transient Path path;
     public int preferredJoystick = -1;
     public String preferredName = "";
     public float stickDeadzone = 0.18f;
@@ -53,21 +55,31 @@ public final class PadConfig {
                 DmzPadMod.LOGGER.error("[dmzpad] Não consegui ler {}: {}. Usando padrões.", file, e.toString());
             }
         }
-        boolean fresh = cfg == null;
-        if (cfg == null) cfg = new PadConfig();
-        if (cfg.bindings == null) cfg.bindings = defaultBindings();
-        if (fresh) cfg.save(file);
+        boolean dirty = false;
+        if (cfg == null) {
+            cfg = new PadConfig();
+            dirty = true;
+        }
+        if (cfg.bindings == null || cfg.configVersion < CURRENT_VERSION) {
+            if (cfg.bindings != null) DmzPadMod.LOGGER.info("[dmzpad] Config antiga (v{}): aplicando o novo layout padrão.", cfg.configVersion);
+            cfg.bindings = defaultBindings();
+            cfg.configVersion = CURRENT_VERSION;
+            dirty = true;
+        }
+        cfg.path = file;
+        if (dirty) cfg.save();
         return cfg;
     }
 
-    public void save(Path file) {
+    public void save() {
+        if (path == null) return;
         try {
-            Files.createDirectories(file.getParent());
-            try (Writer w = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
+            Files.createDirectories(path.getParent());
+            try (Writer w = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
                 GSON.toJson(this, w);
             }
         } catch (IOException e) {
-            DmzPadMod.LOGGER.error("[dmzpad] Não consegui salvar {}: {}", file, e.toString());
+            DmzPadMod.LOGGER.error("[dmzpad] Não consegui salvar {}: {}", path, e.toString());
         }
     }
 
@@ -83,7 +95,7 @@ public final class PadConfig {
         put(m, "key.use", "Y:HOLD");                    // usar / colocar bloco
         put(m, "key.jump", "A:HOLD");
         put(m, "key.sprint", "LS:HOLD");
-        put(m, "key.sneak", "DDOWN:HOLD");
+        put(m, "key.sneak", "LB+LS:HOLD");
         put(m, "key.inventory", "DLEFT:TAP");
         put(m, "key.togglePerspective", "DRIGHT:TAP");
         put(m, "key.drop", "RB+DDOWN:PRESS");

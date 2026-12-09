@@ -85,8 +85,12 @@ final class KeyInjector {
             }
             return;
         }
-        if (debug) DmzPadMod.LOGGER.info("[dmzpad] {} {}", down ? "DOWN" : "UP  ", action);
         inject(km, down);
+        km.setDown(down);
+        if (debug) {
+            DmzPadMod.LOGGER.info("[dmzpad] {} {}  (tecla={}, isDown={})", down ? "DOWN" : "UP  ", action,
+                    km.getKey().getName(), km.isDown());
+        }
     }
 
     static void inject(KeyMapping km, boolean down) {
