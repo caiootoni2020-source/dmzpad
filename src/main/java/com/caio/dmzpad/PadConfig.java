@@ -43,6 +43,8 @@ public final class PadConfig {
     public int longMs = 350;
     public int doubleMs = 350;
     public boolean autoBindUnboundKeys = true;
+    /** Ações do DMZ com tecla compartilhada ou com Alt/Ctrl ganham tecla virtual exclusiva (veja dmzpad-original-keys.txt). */
+    public boolean isolateKeys = true;
     public boolean debugLog = false;
     public Map<String, List<String>> bindings = defaultBindings();
 

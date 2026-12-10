@@ -37,27 +37,105 @@ final class KeyInjector {
         return byName.get(name);
     }
 
-    /** Teclas sem atalho recebem F13..F25 (teclas que um teclado comum não tem) para usar o caminho normal de entrada. */
-    void autoBindUnbound(Minecraft mc, Iterable<String> actionNames) {
-        Set<Integer> used = new HashSet<>();
-        for (KeyMapping km : mc.options.keyMappings) {
-            if (!km.isUnbound() && km.getKey().getType() == InputConstants.Type.KEYSYM) used.add(km.getKey().getValue());
+    private static final Set<String> VANILLA_CATEGORIES = Set.of(
+            "key.categories.gameplay", "key.categories.movement", "key.categories.inventory",
+            "key.categories.multiplayer", "key.categories.misc", "key.categories.creative",
+            "key.categories.ui", "key.categories.spectator");
+
+    private static boolean isModifierKey(InputConstants.Key key) {
+        if (key.getType() != InputConstants.Type.KEYSYM) return false;
+        int c = key.getValue();
+        return c >= GLFW.GLFW_KEY_LEFT_SHIFT && c <= GLFW.GLFW_KEY_RIGHT_SUPER;
+    }
+
+    private static boolean isVanilla(KeyMapping km) {
+        return VANILLA_CATEGORIES.contains(km.getCategory());
+    }
+
+    private static int nextVirtualCode(Set<Integer> used) {
+        for (int c = GLFW.GLFW_KEY_F13; c <= GLFW.GLFW_KEY_F25; c++) {
+            if (!used.contains(c)) return c;
         }
-        int next = GLFW.GLFW_KEY_F13;
+        int c = 1000; // códigos que nenhum teclado gera
+        while (used.contains(c)) c++;
+        return c;
+    }
+
+    /**
+     * Dá a cada ação do controle (fora as do Minecraft puro) uma tecla virtual exclusiva e sem modificador quando a tecla original:
+     *  - não existe, ou
+     *  - exige Alt/Ctrl/Shift (o Forge confere o modificador no teclado real, então o controle nunca ativaria), ou
+     *  - é compartilhada com outra ação (apertar uma dispararia as duas).
+     * Os valores originais ficam em config/dmzpad-original-keys.txt.
+     */
+    void prepareKeys(Minecraft mc, Iterable<String> actionNames, PadConfig cfg, Path originalsFile) {
+        Map<InputConstants.Key, Integer> uses = new HashMap<>();
+        Set<Integer> usedCodes = new HashSet<>();
+        for (KeyMapping km : mc.options.keyMappings) {
+            if (km.isUnbound()) continue;
+            uses.merge(km.getKey(), 1, Integer::sum);
+            if (km.getKey().getType() == InputConstants.Type.KEYSYM) usedCodes.add(km.getKey().getValue());
+        }
+
+        Set<String> alreadySaved = new HashSet<>();
+        try {
+            if (Files.exists(originalsFile)) {
+                for (String line : Files.readAllLines(originalsFile, StandardCharsets.UTF_8)) {
+                    int bar = line.indexOf(" | ");
+                    if (bar > 0) alreadySaved.add(line.substring(0, bar));
+                }
+            }
+        } catch (IOException ignored) {
+        }
+
+        StringBuilder toSave = new StringBuilder();
         boolean changed = false;
         for (String name : actionNames) {
             if (name.startsWith("@")) continue;
             KeyMapping km = byName.get(name);
-            if (km == null || !km.isUnbound()) continue;
-            while (next <= GLFW.GLFW_KEY_F25 && used.contains(next)) next++;
-            if (next > GLFW.GLFW_KEY_F25) {
-                DmzPadMod.LOGGER.warn("[dmzpad] Sem teclas virtuais livres para {}; usando só o estado 'apertado'.", name);
-                continue;
+            if (km == null) continue;
+
+            boolean needs = false;
+            String reason = "";
+            if (km.isUnbound()) {
+                needs = cfg.autoBindUnboundKeys;
+                reason = "sem tecla";
+            } else if (cfg.isolateKeys && !isVanilla(km)) {
+                if (km.getKeyModifier() != KeyModifier.NONE) {
+                    needs = true;
+                    reason = "exigia " + km.getKeyModifier();
+                } else if (isModifierKey(km.getKey())) {
+                    needs = true;
+                    reason = "era tecla modificadora";
+                } else if (uses.getOrDefault(km.getKey(), 0) > 1) {
+                    needs = true;
+                    reason = "tecla compartilhada";
+                }
             }
-            km.setKey(InputConstants.Type.KEYSYM.getOrCreate(next));
-            used.add(next);
-            DmzPadMod.LOGGER.info("[dmzpad] {} estava sem tecla -> {} (virtual).", name, km.getTranslatedKeyMessage().getString());
+            if (!needs) continue;
+
+            if (!km.isUnbound()) {
+                if (!alreadySaved.contains(name)) {
+                    toSave.append(name).append(" | ").append(km.getKey().getName()).append(" | ").append(km.getKeyModifier()).append('\n');
+                    alreadySaved.add(name);
+                }
+                uses.merge(km.getKey(), -1, Integer::sum);
+            }
+            int code = nextVirtualCode(usedCodes);
+            usedCodes.add(code);
+            InputConstants.Key vk = InputConstants.Type.KEYSYM.getOrCreate(code);
+            km.setKeyModifierAndCode(KeyModifier.NONE, vk);
+            uses.merge(vk, 1, Integer::sum);
+            DmzPadMod.LOGGER.info("[dmzpad] {} ({}) -> tecla virtual {}", name, reason, vk.getName());
             changed = true;
+        }
+        if (toSave.length() > 0) {
+            try {
+                Files.writeString(originalsFile, toSave.toString(), StandardCharsets.UTF_8,
+                        java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+            } catch (IOException e) {
+                DmzPadMod.LOGGER.warn("[dmzpad] Não consegui salvar {}: {}", originalsFile, e.toString());
+            }
         }
         if (changed) {
             KeyMapping.resetMapping();
@@ -85,7 +163,7 @@ final class KeyInjector {
             }
             return;
         }
-        inject(km, down);
+        inject(action, km, down);
         km.setDown(down);
         if (debug) {
             DmzPadMod.LOGGER.info("[dmzpad] {} {}  (tecla={}, isDown={})", down ? "DOWN" : "UP  ", action,
@@ -93,12 +171,16 @@ final class KeyInjector {
         }
     }
 
-    static void inject(KeyMapping km, boolean down) {
+    static void inject(String action, KeyMapping km, boolean down) {
         if (km.isUnbound()) {
             km.setDown(down);
             return;
         }
         InputConstants.Key key = km.getKey();
+        // O DMZ confere a tecla física (GLFW); o mixin responde "sim" para estas enquanto o controle as segura.
+        if (key.getType() == InputConstants.Type.KEYSYM && !isVanilla(km)) {
+            VirtualKeys.set(action, key.getValue(), down);
+        }
         KeyMapping.set(key, down);
         if (down) KeyMapping.click(key);
 
@@ -108,7 +190,7 @@ final class KeyInjector {
             if (m == KeyModifier.SHIFT) mods |= GLFW.GLFW_MOD_SHIFT;
             else if (m == KeyModifier.CONTROL) mods |= GLFW.GLFW_MOD_CONTROL;
             else if (m == KeyModifier.ALT) mods |= GLFW.GLFW_MOD_ALT;
-            int scan = GLFW.glfwGetKeyScancode(key.getValue());
+            int scan = key.getValue() <= GLFW.GLFW_KEY_LAST ? GLFW.glfwGetKeyScancode(key.getValue()) : 0;
             MinecraftForge.EVENT_BUS.post(new InputEvent.Key(key.getValue(), Math.max(scan, 0),
                     down ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE, mods));
         }

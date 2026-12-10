@@ -34,7 +34,7 @@ final class PadController {
         cfg.save();
         game.releaseAll(sink);
         game.load(cfg.bindings);
-        if (cfg.autoBindUnboundKeys) injector.autoBindUnbound(mc, game.actions());
+        injector.prepareKeys(mc, game.actions(), cfg, FMLPaths.CONFIGDIR.get().resolve("dmzpad-original-keys.txt"));
     }
 
     private final PadInput input = new PadInput();
@@ -68,7 +68,7 @@ final class PadController {
         cfg = PadConfig.load(dir.resolve("dmzpad.json"));
         game.load(cfg.bindings);
         injector.index(mc);
-        if (cfg.autoBindUnboundKeys) injector.autoBindUnbound(mc, game.actions());
+        injector.prepareKeys(mc, game.actions(), cfg, dir.resolve("dmzpad-original-keys.txt"));
         injector.dumpKeys(mc, dir.resolve("dmzpad-keys.txt"));
         ready = true;
         DmzPadMod.LOGGER.info("[dmzpad] Pronto. Lista de teclas do jogo em config/dmzpad-keys.txt");
@@ -91,6 +91,7 @@ final class PadController {
             analogActive = false;
             releaseMoveKeys();
             game.releaseAll(sink);
+            VirtualKeys.clear();
             lastScreenOpen = screenOpen;
             gameMask.clear();
             guiMask.clear();

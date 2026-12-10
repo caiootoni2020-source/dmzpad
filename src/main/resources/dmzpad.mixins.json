@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.caio.dmzpad.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "dmzpad.refmap.json",
+  "mixins": [],
+  "client": [
+    "InputConstantsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
