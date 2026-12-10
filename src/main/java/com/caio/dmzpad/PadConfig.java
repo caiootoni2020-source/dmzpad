@@ -26,7 +26,7 @@ import java.util.Map;
 public final class PadConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
-    public static final int CURRENT_VERSION = 2;
+    public static final int CURRENT_VERSION = 3;
     public int configVersion = CURRENT_VERSION;
     public transient Path path;
     public int preferredJoystick = -1;
@@ -46,6 +46,10 @@ public final class PadConfig {
     /** Ações do DMZ com tecla compartilhada ou com Alt/Ctrl ganham tecla virtual exclusiva (veja dmzpad-original-keys.txt). */
     public boolean isolateKeys = true;
     public boolean debugLog = false;
+    /** Telas em que o analógico DIREITO controla o cursor em forma de roda (trecho do nome da classe). */
+    public List<String> radialScreens = new ArrayList<>(List.of("UtilityMenuScreen"));
+    /** Alcance do analógico na roda, em unidades do menu (anel base 40-86, 1º nível até 128, 2º até 170). */
+    public float radialMaxUnits = 130f;
     public Map<String, List<String>> bindings = defaultBindings();
 
     public static PadConfig load(Path file) {
@@ -62,10 +66,25 @@ public final class PadConfig {
             cfg = new PadConfig();
             dirty = true;
         }
-        if (cfg.bindings == null || cfg.configVersion < CURRENT_VERSION) {
+        if (cfg.bindings == null || cfg.configVersion < 2) {
             if (cfg.bindings != null) DmzPadMod.LOGGER.info("[dmzpad] Config antiga (v{}): aplicando o novo layout padrão.", cfg.configVersion);
             cfg.bindings = defaultBindings();
             cfg.configVersion = CURRENT_VERSION;
+            dirty = true;
+        }
+        if (cfg.configVersion < 3) {
+            // v3: transformação e "diminuir poder" precisam ser segurados (HOLD), não apertados uma vez.
+            for (String action : new String[]{"key.dragonminez.action_key", "key.dragonminez.lower_release"}) {
+                List<String> specs = cfg.bindings.get(action);
+                if (specs == null) continue;
+                List<String> fixed = new ArrayList<>();
+                for (String spec : specs) {
+                    int c = spec.lastIndexOf(':');
+                    fixed.add((c >= 0 ? spec.substring(0, c) : spec) + ":HOLD");
+                }
+                cfg.bindings.put(action, fixed);
+            }
+            cfg.configVersion = 3;
             dirty = true;
         }
         cfg.path = file;
@@ -119,9 +138,9 @@ public final class PadConfig {
         put(m, "key.dragonminez.utility_menu", "DLEFT:LONG");        // segurar D-pad esquerdo
         put(m, "key.dragonminez.ki_sense", "DRIGHT:LONG");           // segurar D-pad direito
         put(m, "key.dragonminez.instant_transform", "DUP:PRESS");
-        put(m, "key.dragonminez.action_key", "LB+RB:PRESS");
+        put(m, "key.dragonminez.action_key", "LB+RB:HOLD");
         put(m, "key.dragonminez.second_function_key", "BACK+RB:HOLD");
-        put(m, "key.dragonminez.lower_release", "LB+DDOWN:PRESS");
+        put(m, "key.dragonminez.lower_release", "LB+DDOWN:HOLD");
         put(m, "key.dragonminez.instant_transmission", "LB+DRIGHT:PRESS");
         put(m, "key.dragonminez.spacepod_menu", "LB+DLEFT:PRESS");
         // Técnicas: LB + A/B/X/Y = slots 1-4 ; RB + A/B/X/Y = slots 5-8

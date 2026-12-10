@@ -49,11 +49,28 @@ final class GuiPad {
             heldScreen = screen;
         }
 
+        // --- roda radial: analógico direito posiciona o cursor a partir do centro ---
+        boolean radial = isRadial(screen, cfg);
+        float rmag = (float) Math.sqrt(in.rx * in.rx + in.ry * in.ry);
+        boolean radialActive = radial && rmag > 0.05f;
+        if (radialActive) {
+            float scale = radialScale(screen, mc);
+            double guiR = Math.min(1f, rmag) * cfg.radialMaxUnits * scale;
+            double gcx = mc.getWindow().getGuiScaledWidth() / 2.0;
+            double gcy = mc.getWindow().getGuiScaledHeight() / 2.0;
+            double tgx = gcx + (in.rx / rmag) * guiR;
+            double tgy = gcy + (in.ry / rmag) * guiR;
+            vx = Math.max(0, Math.min(winW - 1, tgx * winW / mc.getWindow().getGuiScaledWidth()));
+            vy = Math.max(0, Math.min(winH - 1, tgy * winH / mc.getWindow().getGuiScaledHeight()));
+            GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), vx, vy);
+            screen.mouseMoved(toGuiX(mc, vx), toGuiY(mc, vy));
+        }
+
         // --- cursor ---
         float speedMul = pressed.contains(PadButton.RT) ? 2.2f : (pressed.contains(PadButton.LT) ? 0.35f : 1f);
         double dx = in.lx * cfg.cursorSpeed * speedMul * dt;
         double dy = in.ly * cfg.cursorSpeed * speedMul * dt;
-        if (dx != 0 || dy != 0) {
+        if (!radialActive && (dx != 0 || dy != 0)) {
             vx = Math.max(0, Math.min(winW - 1, vx + dx));
             vy = Math.max(0, Math.min(winH - 1, vy + dy));
             GLFW.glfwSetCursorPos(mc.getWindow().getWindow(), vx, vy);
@@ -66,7 +83,7 @@ final class GuiPad {
         double gx = toGuiX(mc, vx), gy = toGuiY(mc, vy);
 
         // --- rolagem ---
-        scrollAcc += -in.ry * 14.0 * dt;
+        if (!radial) scrollAcc += -in.ry * 14.0 * dt;
         while (scrollAcc >= 1.0) { scroll(screen, gx, gy, 1.0); scrollAcc -= 1.0; }
         while (scrollAcc <= -1.0) { scroll(screen, gx, gy, -1.0); scrollAcc += 1.0; }
 
@@ -97,6 +114,42 @@ final class GuiPad {
 
         prev.clear();
         prev.addAll(pressed);
+    }
+
+    private static boolean isRadial(Screen screen, PadConfig cfg) {
+        if (cfg.radialScreens == null) return false;
+        String n = screen.getClass().getName();
+        for (String part : cfg.radialScreens) {
+            if (part != null && !part.isEmpty() && n.contains(part)) return true;
+        }
+        return false;
+    }
+
+    private java.lang.reflect.Method scaleMethod;
+    private Class<?> scaleMethodFor;
+
+    /** Escala (pixels de GUI por unidade) usada pela roda do DMZ; consulta o próprio método do menu. */
+    private float radialScale(Screen screen, Minecraft mc) {
+        try {
+            if (scaleMethodFor != screen.getClass()) {
+                scaleMethodFor = screen.getClass();
+                scaleMethod = null;
+                for (Class<?> c = screen.getClass(); c != null && scaleMethod == null; c = c.getSuperclass()) {
+                    try {
+                        java.lang.reflect.Method m = c.getDeclaredMethod("computeDynamicScale", int.class, int.class);
+                        m.setAccessible(true);
+                        scaleMethod = m;
+                    } catch (NoSuchMethodException ignored) {
+                    }
+                }
+            }
+            if (scaleMethod != null) {
+                Object r = scaleMethod.invoke(screen, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+                if (r instanceof Float f && f > 0f) return f;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 1.0f;
     }
 
     private void onPress(Minecraft mc, Screen screen, PadButton b, double gx, double gy) {
