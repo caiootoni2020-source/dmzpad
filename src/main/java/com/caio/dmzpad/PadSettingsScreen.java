@@ -62,7 +62,7 @@ public class PadSettingsScreen extends Screen {
         modeBtn = new Button[rows];
         clearBtn = new Button[rows];
 
-        filterBox = new EditBox(this.font, left, 34, 200, 18, Component.literal("Filtro"));
+        filterBox = new EditBox(this.font, left, 34, 130, 18, Component.literal("Filtro"));
         filterBox.setValue(filter);
         filterBox.setHint(Component.literal("Filtrar ações..."));
         filterBox.setResponder(s -> {
@@ -71,6 +71,24 @@ public class PadSettingsScreen extends Screen {
             refresh();
         });
         addRenderableWidget(filterBox);
+
+        addRenderableWidget(Button.builder(Component.literal(padLabel()), b -> {
+            if (cfg() != null) {
+                int j = cfg().preferredJoystick + 1;
+                if (j > 3) j = -1;
+                cfg().preferredJoystick = j;
+                b.setMessage(Component.literal(padLabel()));
+                if (ctl != null) ctl.pad().forceRescan();
+                save();
+            }
+        }).bounds(left + 134, 33, 90, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Sem foco: " + onOff(unfocused())), b -> {
+            if (cfg() != null) {
+                cfg().pollUnfocused = !cfg().pollUnfocused;
+                b.setMessage(Component.literal("Sem foco: " + onOff(cfg().pollUnfocused)));
+                save();
+            }
+        }).bounds(left + 228, 33, 100, 20).build());
 
         addRenderableWidget(Button.builder(Component.literal("<"), b -> { page--; refresh(); })
                 .bounds(left + 330, 33, 20, 20).build());
@@ -117,6 +135,11 @@ public class PadSettingsScreen extends Screen {
 
     private PadConfig cfg() { return ctl == null ? null : ctl.config(); }
     private boolean debug() { return cfg() != null && cfg().debugLog; }
+    private String padLabel() {
+        int j = cfg() == null ? -1 : cfg().preferredJoystick;
+        return "Controle: " + (j < 0 ? "auto" : String.valueOf(j + 1));
+    }
+    private boolean unfocused() { return cfg() != null && cfg().pollUnfocused; }
     private boolean invertY() { return cfg() != null && cfg().invertY; }
     private static String onOff(boolean b) { return b ? "SIM" : "NÃO"; }
 

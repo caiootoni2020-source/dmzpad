@@ -87,7 +87,7 @@ final class PadController {
         Screen screen = mc.screen;
         boolean screenOpen = screen != null;
 
-        if (!input.connected || !inWorld || !mc.isWindowActive()) {
+        if (!input.connected || !inWorld || !(mc.isWindowActive() || cfg.pollUnfocused)) {
             analogActive = false;
             releaseMoveKeys();
             game.releaseAll(sink);
@@ -172,7 +172,7 @@ final class PadController {
         if (!ready) return;
 
         input.poll(cfg);
-        if (!input.connected || mc.player == null || mc.level == null || !mc.isWindowActive()) {
+        if (!input.connected || mc.player == null || mc.level == null || !(mc.isWindowActive() || cfg.pollUnfocused)) {
             gui.reset();
             return;
         }

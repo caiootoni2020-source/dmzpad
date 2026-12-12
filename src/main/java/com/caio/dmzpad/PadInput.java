@@ -10,6 +10,9 @@ import java.util.Locale;
 final class PadInput {
     private final GLFWGamepadState state = GLFWGamepadState.calloc();
     private int jid = -1;
+
+    /** Força nova busca do controle (usado quando o usuário troca o número). */
+    void forceRescan() { jid = -1; }
     private long lastScan;
     private boolean ltSeenRest, rtSeenRest;
     private boolean ltDown, rtDown;

@@ -31,6 +31,8 @@ public final class PadConfig {
     public transient Path path;
     public int preferredJoystick = -1;
     public String preferredName = "";
+    /** Tela dividida: continua lendo o controle mesmo com a janela sem foco. */
+    public boolean pollUnfocused = false;
     public float stickDeadzone = 0.18f;
     public float triggerThreshold = 0.5f;
     public float cameraSpeed = 240f;
